@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local browser verification artifacts
 /.playwright-cli/
+
+# Commit documented environment defaults, never credentials.
+!.env.example

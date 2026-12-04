@@ -1,19 +1,22 @@
 # GovAssist Nepal frontend
 
-The runnable GovAssist MVP uses Next.js App Router, React, TypeScript and CSS. Read the [project README](../README.md) for scope, architecture, limitations and the next milestones.
+Next.js App Router, React and TypeScript frontend for the proposal-based document intelligence MVP. See [the workspace README](../README.md) and [proposal alignment](../docs/proposal-alignment.md).
 
 ```bash
 pnpm dev
-# http://localhost:3000
 ```
+
+Run the FastAPI service in `../gov-assist-ai` on port 8000. Open http://localhost:3000. The server-only `KNOWLEDGE_API_URL` setting controls the document-service address; `.env.example` documents the default. Without the Python service the document workspace shows an unavailable-service message; supplementary service guides still work.
+
+- `src/components/knowledge-workspace.tsx`: accounts, document library, admin uploads, evidence-based questions, search, history and feedback.
+- `src/app/api/knowledge/[...path]/route.ts`: restricted same-origin proxy, cookie forwarding, request-size bound and error handling.
+- `src/components/gov-assist.tsx`: shell, bilingual navigation and supplementary guides/checklists.
+- `src/lib/services.ts`: curated service catalog and deterministic helper; separate from uploaded-document Q&A.
 
 ```bash
 pnpm build
-pnpm start
-# In another terminal, while the server is running:
+# While the frontend is running:
 node scripts/smoke-test.mjs
 ```
 
-No environment variables are needed. The curated bilingual catalog is in `src/lib/services.ts`; the interactive workspace is in `src/components/gov-assist.tsx`. Questions use `/api/assistant`; search is also exposed through `/api/services`. Preparation data stays in browser localStorage.
-
-Nepali rendering uses a bundled Noto Sans Devanagari font with its SIL Open Font License in `public/fonts/OFL.txt`, so no Google Fonts network request is needed at runtime.
+The Noto Sans Devanagari font and SIL license are bundled under `public/fonts/`; no font network call is required at runtime.

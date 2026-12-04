@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import KnowledgeWorkspace from "./knowledge-workspace";
 import {
   searchServices,
   services,
@@ -9,7 +10,7 @@ import {
   type Service,
 } from "@/lib/services";
 
-type View = "services" | "saved" | "assistant" | "about";
+type View = "knowledge" | "services" | "saved" | "assistant" | "about";
 type Progress = Record<string, number[]>;
 type Message = {
   role: "user" | "assistant";
@@ -170,7 +171,7 @@ const storageKey = "govassist-preparation-v1";
 
 export default function GovAssist() {
   const [language, setLanguage] = useState<Language>("en");
-  const [view, setView] = useState<View>("services");
+  const [view, setView] = useState<View>("knowledge");
   const [selected, setSelected] = useState<Service | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -327,6 +328,11 @@ export default function GovAssist() {
   );
   const navItems: { id: View; icon: IconName; label: string }[] = [
     {
+      id: "knowledge",
+      icon: "file",
+      label: t("Document intelligence", "कागजात जानकारी"),
+    },
+    {
       id: "services",
       icon: "grid",
       label: t("Explore services", "सेवाहरू खोज्नुहोस्"),
@@ -335,7 +341,7 @@ export default function GovAssist() {
     {
       id: "assistant",
       icon: "spark",
-      label: t("Ask GovAssist", "GovAssist लाई सोध्नुहोस्"),
+      label: t("Service guide helper", "सेवा गाइड सहायक"),
     },
     {
       id: "about",
@@ -358,7 +364,7 @@ export default function GovAssist() {
       <aside className={`sidebar ${mobileNav ? "is-open" : ""}`}>
         <button
           className="brand"
-          onClick={() => navigate("services")}
+          onClick={() => navigate("knowledge")}
           aria-label="GovAssist home"
         >
           <span className="brand-symbol">ग</span>
@@ -402,7 +408,7 @@ export default function GovAssist() {
               "आफ्नै भाषामा अर्को कदम खोज्नुहोस्।",
             )}
           </p>
-          <button onClick={() => navigate("assistant")}>
+          <button onClick={() => navigate("knowledge")}>
             {t("Talk to GovAssist", "GovAssist सँग कुरा गर्नुहोस्")}
             <Icon name="chevron" size={16} />
           </button>
@@ -456,7 +462,7 @@ export default function GovAssist() {
             </button>
             <span
               className="guest-avatar"
-              aria-label={t("Guest workspace", "अतिथि कार्यक्षेत्र")}
+              aria-label={t("GovAssist workspace", "GovAssist कार्यक्षेत्र")}
             >
               G
             </span>
@@ -633,6 +639,8 @@ export default function GovAssist() {
                 </section>
               </div>
             </>
+          ) : view === "knowledge" ? (
+            <KnowledgeWorkspace language={language} />
           ) : view === "assistant" ? (
             <>
               <div className="page-heading">
@@ -836,15 +844,15 @@ export default function GovAssist() {
                   </h2>
                   <p>
                     {t(
-                      "Explore three service guides, follow official sources, keep preparation checklists, and ask a guide-based assistant in English or Nepali.",
-                      "तीन सेवा गाइड हेर्नुहोस्, आधिकारिक स्रोत खोल्नुहोस्, तयारी सूची राख्नुहोस् र अंग्रेजी वा नेपालीमा सहायकलाई सोध्नुहोस्।",
+                      "Search indexed public PDFs, inspect page-level evidence, and save questions to your account. You can also explore service guides and keep preparation checklists.",
+                      "सार्वजनिक PDF खोज्नुहोस्, पृष्ठसहित प्रमाण हेर्नुहोस् र खातामा प्रश्न सुरक्षित राख्नुहोस्। सेवा गाइड र तयारी सूची पनि उपलब्ध छन्।",
                     )}
                   </p>
                   <h2>{t("Your information", "तपाईंको जानकारी")}</h2>
                   <p>
                     {t(
-                      "Saved guides, checklist progress, and language preference stay in this browser. Questions are sent to this app’s guide-retrieval endpoint. Chat history is held in memory and clears on refresh.",
-                      "गाइड, तयारी प्रगति र भाषा यस ब्राउजरमा रहन्छन्। प्रश्नहरू यस एपको खोज सेवामा पठाइन्छन्। कुराकानी रिफ्रेस गरेपछि हट्छ।",
+                      "Guide bookmarks, checklist progress, and language stay in this browser. Document questions are sent to the document service; questions asked while signed in and their feedback are stored in your account. You can clear them under My questions.",
+                      "गाइड, तयारी प्रगति र भाषा यस ब्राउजरमा रहन्छन्। कागजातबारे प्रश्न कागजात सेवामा पठाइन्छन्। साइन इन गरेर सोधेका प्रश्न र प्रतिक्रिया खातामा सुरक्षित हुन्छन्; मेरा प्रश्नबाट हटाउन सकिन्छ।",
                     )}
                   </p>
                   <button

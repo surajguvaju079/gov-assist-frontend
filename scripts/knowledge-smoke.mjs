@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+const base = process.env.TEST_BASE_URL || "http://localhost:3000";
+const origin = new URL(base).origin;
+const get = async (path) => fetch(`${base}/api/knowledge/${path}`);
+assert.equal((await get("health")).status, 200);
+assert.equal((await get("documents")).status, 200);
+assert.equal((await get("auth/me")).status, 401);
+const request = (requestOrigin, body) => fetch(`${base}/api/knowledge/auth/login`, {method: "POST", headers: {"Content-Type": "application/json", Origin: requestOrigin}, body: JSON.stringify(body)});
+assert.equal((await request(origin, {email: "invalid", password: "invalid"})).status, 422, "same-origin requests must reach the backend");
+assert.equal((await request("https://evil.example", {email: "invalid", password: "invalid"})).status, 403, "cross-origin writes must be rejected");
+assert.equal((await get("not-an-endpoint")).status, 404);
+console.log("PASS: document gateway, service health, account access, same-origin writes and cross-origin protection.");
