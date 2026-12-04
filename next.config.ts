@@ -1,16 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  reactCompiler: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  reactStrictMode: true,
+  // Use TypeScript's compiler API: the CLI subprocess in this environment
+  // returns invalid --showConfig output. Type checking remains enabled.
+  experimental: { useTypeScriptCli: false },
 };
-
 export default nextConfig;
