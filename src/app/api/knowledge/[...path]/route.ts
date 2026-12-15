@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 const allowed =
-  /^(health|auth\/(register|login|logout|me)|documents(?:\/[a-f0-9-]+(?:\/(file|reindex))?)?|search|query|history(?:\/[a-f0-9-]+\/feedback)?)$/;
+  /^(health|readiness|auth\/(register|login|logout|me)|documents(?:\/[a-f0-9-]+(?:\/(file|reindex))?)?|search|query|history(?:\/[a-f0-9-]+\/feedback)?)$/;
 async function proxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },

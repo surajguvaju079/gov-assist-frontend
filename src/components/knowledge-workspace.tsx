@@ -42,6 +42,12 @@ type History = {
   created_at: string;
   feedback: string | null;
 };
+type Readiness = {
+  ready: boolean;
+  runtime_ready: boolean;
+  corpus: { reindex_required: number; empty: boolean };
+  checks: Record<string, { ready: boolean }>;
+};
 type Health = {
   document_count: number;
   embedding_backend: string;
@@ -79,6 +85,7 @@ export default function KnowledgeWorkspace({
   const t = (en: string, ne: string) => (language === "en" ? en : ne);
   const [user, setUser] = useState<User | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [history, setHistory] = useState<History[]>([]);
   const [tab, setTab] = useState<"ask" | "documents" | "history">("ask");
@@ -98,12 +105,20 @@ export default function KnowledgeWorkspace({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    const [docs, status] = await Promise.all([
+    const [docs, status, readinessResult] = await Promise.all([
       api<Document[]>("documents"),
       api<Health>("health"),
+      fetch("/api/knowledge/readiness", { signal: AbortSignal.timeout(8000) })
+        .then((response) => response.json())
+        .catch(() => null),
     ]);
     setDocuments(docs);
     setHealth(status);
+    setReadiness(
+      readinessResult && typeof readinessResult.ready === "boolean"
+        ? readinessResult
+        : null,
+    );
   }, []);
   useEffect(() => {
     let mounted = true;
@@ -442,6 +457,27 @@ export default function KnowledgeWorkspace({
             </div>
           </form>
         </section>
+      )}
+      {readiness && !readiness.runtime_ready && (
+        <div className="notice" role="status">
+          {t(
+            "Some assistant features are unavailable. Please retry shortly, or browse the document library.",
+            "सहायकका केही सुविधा उपलब्ध छैनन्। केही समयपछि प्रयास गर्नुहोस् वा कागजात भण्डार हेर्नुहोस्।",
+          )}
+        </div>
+      )}
+      {readiness && readiness.corpus.reindex_required > 0 && (
+        <div className="notice" role="status">
+          {user?.role === "ADMIN"
+            ? t(
+                "Some documents need reindexing before semantic search can use them. Reindex them in the document library.",
+                "अर्थमा आधारित खोजका लागि केही कागजात पुनः अनुक्रमण गर्नुपर्छ। कागजात भण्डारमा पुनः अनुक्रमण गर्नुहोस्।",
+              )
+            : t(
+                "The document library is being prepared for semantic search. Some documents are not searchable yet.",
+                "कागजात भण्डार अर्थमा आधारित खोजका लागि तयार हुँदैछ। केही कागजात अझै खोज्न मिल्दैनन्।",
+              )}
+        </div>
       )}
       <div className="knowledge-status">
         <span>
