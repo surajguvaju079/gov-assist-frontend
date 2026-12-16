@@ -20,3 +20,5 @@ node scripts/smoke-test.mjs
 ```
 
 The Noto Sans Devanagari font and SIL license are bundled under `public/fonts/`; no font network call is required at runtime.
+
+`src/components/evidence-viewer.tsx` implements the native-dialog source reviewer. It opens from **Review cited page** or library **Review pages**, fetches page snapshots through the knowledge gateway, highlights the cited passage and page-search matches, and offers original-PDF access and copyable provenance. It handles legacy snapshots, reindexed citations, loading/error/retry states, keyboard close/focus restoration and mobile layouts.

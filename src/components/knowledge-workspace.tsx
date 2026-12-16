@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import type { Language } from "@/lib/services";
+import EvidenceViewer, { type EvidenceSelection } from "./evidence-viewer";
 
 type User = { id: string; name: string; email: string; role: "USER" | "ADMIN" };
 type Document = {
@@ -83,6 +84,8 @@ export default function KnowledgeWorkspace({
   language: Language;
 }) {
   const t = (en: string, ne: string) => (language === "en" ? en : ne);
+  const [evidenceSelection, setEvidenceSelection] =
+    useState<EvidenceSelection | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [readiness, setReadiness] = useState<Readiness | null>(null);
@@ -281,9 +284,19 @@ export default function KnowledgeWorkspace({
         </div>
         <blockquote>{item.excerpt}</blockquote>
         <div className="evidence-links">
-          <a href={item.document_url} target="_blank" rel="noreferrer">
-            {t("View cited page", "उद्धृत पृष्ठ हेर्नुहोस्")}
-          </a>
+          <button
+            className="text-button"
+            onClick={() =>
+              setEvidenceSelection({
+                documentId: item.document_id,
+                page: item.page,
+                chunkId: item.chunk_id,
+                excerpt: item.excerpt,
+              })
+            }
+          >
+            {t("Review cited page", "उद्धृत पृष्ठ जाँच्नुहोस्")}
+          </button>
           <a href={item.source_url} target="_blank" rel="noreferrer">
             {t("Official source", "आधिकारिक स्रोत")}
           </a>
@@ -293,6 +306,13 @@ export default function KnowledgeWorkspace({
   }
   return (
     <div className="knowledge-workspace">
+      {evidenceSelection && (
+        <EvidenceViewer
+          selection={evidenceSelection}
+          language={language}
+          onClose={() => setEvidenceSelection(null)}
+        />
+      )}
       <div className="knowledge-heading">
         <div>
           <span className="eyebrow">
@@ -799,6 +819,16 @@ export default function KnowledgeWorkspace({
                 </div>
                 {doc.detail && <p className="fine-print">{doc.detail}</p>}
                 <div className="document-actions">
+                  {doc.page_count > 0 && (
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        setEvidenceSelection({ documentId: doc.id, page: 1 })
+                      }
+                    >
+                      {t("Review pages", "पृष्ठ जाँच्नुहोस्")}
+                    </button>
+                  )}
                   <a href={doc.source_url} target="_blank" rel="noreferrer">
                     {t("Official source", "आधिकारिक स्रोत")}
                   </a>
