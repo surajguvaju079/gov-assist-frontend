@@ -1,4 +1,4 @@
-import GovAssist from "@/components/gov-assist";
+import ConsumerChat from "@/components/consumer-chat";
 export default function Home() {
-  return <GovAssist />;
+  return <ConsumerChat />;
 }

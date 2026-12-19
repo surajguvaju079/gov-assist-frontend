@@ -4,7 +4,7 @@ export const metadata: Metadata = {
   title: "GovAssist Nepal | Public services, made clearer",
   icons: { icon: "/icon.svg" },
   description:
-    "Explore Nepal public services, prepare with personal checklists, and find official sources in English and Nepali.",
+    "Ask about Nepal’s public services in English or Nepali and review official source citations.",
 };
 export default function RootLayout({
   children,

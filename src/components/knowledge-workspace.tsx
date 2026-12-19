@@ -80,8 +80,12 @@ const json = (data: unknown): RequestInit => ({
 
 export default function KnowledgeWorkspace({
   language,
+  onSignedOut,
+  initialTab = "ask",
 }: {
   language: Language;
+  onSignedOut?: () => void;
+  initialTab?: "ask" | "documents";
 }) {
   const t = (en: string, ne: string) => (language === "en" ? en : ne);
   const [evidenceSelection, setEvidenceSelection] =
@@ -91,7 +95,7 @@ export default function KnowledgeWorkspace({
   const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [history, setHistory] = useState<History[]>([]);
-  const [tab, setTab] = useState<"ask" | "documents" | "history">("ask");
+  const [tab, setTab] = useState<"ask" | "documents" | "history">(initialTab);
   const [authForm, setAuthForm] = useState<"login" | "register" | null>(null);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -182,6 +186,7 @@ export default function KnowledgeWorkspace({
     try {
       await api("auth/logout", { method: "POST" });
       setUser(null);
+      onSignedOut?.();
       setHistory([]);
       setAnswer(null);
       setTab("ask");

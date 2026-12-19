@@ -22,3 +22,5 @@ node scripts/smoke-test.mjs
 The Noto Sans Devanagari font and SIL license are bundled under `public/fonts/`; no font network call is required at runtime.
 
 `src/components/evidence-viewer.tsx` implements the native-dialog source reviewer. It opens from **Review cited page** or library **Review pages**, fetches page snapshots through the knowledge gateway, highlights the cited passage and page-search matches, and offers original-PDF access and copyable provenance. It handles legacy snapshots, reindexed citations, loading/error/retry states, keyboard close/focus restoration and mobile layouts.
+
+The public home page is `src/components/consumer-chat.tsx`. `/admin` uses `admin-access.tsx` and only mounts the management workspace after a verified ADMIN session. Anonymous visitors can chat and review citations; upload and management controls are confined to administration. Conversations in the public UI currently last for the current tab session.
