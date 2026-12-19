@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import KnowledgeWorkspace from "./knowledge-workspace";
 import type { Language } from "@/lib/services";
 export default function AdminAccess() {
   const [authorized, setAuthorized] = useState(false);
+  const signedOut = useCallback(() => setAuthorized(false), []);
   const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -125,7 +126,7 @@ export default function AdminAccess() {
         <KnowledgeWorkspace
           initialTab="documents"
           language={language}
-          onSignedOut={() => setAuthorized(false)}
+          onSignedOut={signedOut}
         />
       </main>
     </div>

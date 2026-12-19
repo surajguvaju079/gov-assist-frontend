@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Language } from "@/lib/services";
 import EvidenceViewer, { type EvidenceSelection } from "./evidence-viewer";
@@ -65,10 +66,13 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (response.status === 204) return undefined as T;
   const data = await response.json();
   if (!response.ok)
-    throw new Error(
-      typeof data.detail === "string"
-        ? data.detail
-        : "Please check your entries and try again.",
+    throw Object.assign(
+      new Error(
+        typeof data.detail === "string"
+          ? data.detail
+          : "Please check your entries and try again.",
+      ),
+      { status: response.status },
     );
   return data;
 }
@@ -96,7 +100,6 @@ export default function KnowledgeWorkspace({
   const [documents, setDocuments] = useState<Document[]>([]);
   const [history, setHistory] = useState<History[]>([]);
   const [tab, setTab] = useState<"ask" | "documents" | "history">(initialTab);
-  const [authForm, setAuthForm] = useState<"login" | "register" | null>(null);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [asked, setAsked] = useState("");
@@ -107,13 +110,15 @@ export default function KnowledgeWorkspace({
   const [uploadBusy, setUploadBusy] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [error, setError] = useState("");
-  const [authError, setAuthError] = useState("");
   const [message, setMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     const [docs, status, readinessResult] = await Promise.all([
-      api<Document[]>("documents"),
+      api<Document[]>("documents").catch((error) => {
+        if (error.status === 401) onSignedOut?.();
+        throw error;
+      }),
       api<Health>("health"),
       fetch("/api/knowledge/readiness", { signal: AbortSignal.timeout(8000) })
         .then((response) => response.json())
@@ -126,12 +131,15 @@ export default function KnowledgeWorkspace({
         ? readinessResult
         : null,
     );
-  }, []);
+  }, [onSignedOut]);
   useEffect(() => {
     let mounted = true;
     Promise.all([api<User>("auth/me").catch(() => null), refresh()])
       .then(([account]) => {
-        if (mounted) setUser(account);
+        if (mounted) {
+          setUser(account);
+          if (!account) onSignedOut?.();
+        }
       })
       .catch((e) => {
         if (mounted) setError(e.message);
@@ -142,9 +150,10 @@ export default function KnowledgeWorkspace({
     return () => {
       mounted = false;
     };
-  }, [refresh]);
+  }, [refresh, onSignedOut]);
   useEffect(() => {
-    if (!documents.some((d) => d.status === "processing")) return;
+    if (!documents.some((d) => ["processing", "deleting"].includes(d.status)))
+      return;
     const interval = setInterval(() => {
       refresh().catch(() => {});
     }, 2500);
@@ -157,30 +166,6 @@ export default function KnowledgeWorkspace({
       setError((e as Error).message);
     }
   }
-  async function authenticate(form: HTMLFormElement) {
-    setAuthBusy(true);
-    setAuthError("");
-    const data = new FormData(form);
-    try {
-      const account = await api<User>(
-        `auth/${authForm}`,
-        json({
-          name: data.get("name"),
-          email: data.get("email"),
-          password: data.get("password"),
-        }),
-      );
-      setUser(account);
-      setAuthForm(null);
-      setHistory([]);
-      setAnswer(null);
-      await refresh();
-    } catch (e) {
-      setAuthError((e as Error).message);
-    } finally {
-      setAuthBusy(false);
-    }
-  }
   async function logout() {
     setAuthBusy(true);
     try {
@@ -190,7 +175,6 @@ export default function KnowledgeWorkspace({
       setHistory([]);
       setAnswer(null);
       setTab("ask");
-      await refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -351,15 +335,9 @@ export default function KnowledgeWorkspace({
               </button>
             </>
           ) : (
-            <button
-              className="secondary-button"
-              onClick={() => {
-                setAuthForm("login");
-                setAuthError("");
-              }}
-            >
-              {t("Sign in", "साइन इन")}
-            </button>
+            <Link className="secondary-button" href="/admin">
+              {t("Admin sign in", "प्रशासक साइन इन")}
+            </Link>
           )}
         </div>
       </div>
@@ -384,104 +362,6 @@ export default function KnowledgeWorkspace({
             {t("Dismiss", "बन्द गर्नुहोस्")}
           </button>
         </div>
-      )}
-      {authForm && (
-        <section className="panel auth-panel">
-          <div className="panel-heading">
-            <h2>
-              {authForm === "register"
-                ? t("Create your account", "खाता बनाउनुहोस्")
-                : t("Welcome back", "फेरि स्वागत छ")}
-            </h2>
-            <button className="text-button" onClick={() => setAuthForm(null)}>
-              {t("Close", "बन्द गर्नुहोस्")}
-            </button>
-          </div>
-          <p>
-            {t(
-              "Save your question history and share feedback. Administrator roles are assigned by the project operator.",
-              "प्रश्नको इतिहास राख्नुहोस् र प्रतिक्रिया दिनुहोस्। प्रशासकको भूमिका परियोजना सञ्चालकले दिन्छन्।",
-            )}
-          </p>
-          <form
-            className="knowledge-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              authenticate(e.currentTarget);
-            }}
-          >
-            {authForm === "register" && (
-              <label>
-                {t("Full name", "पूरा नाम")}
-                <input
-                  name="name"
-                  autoComplete="name"
-                  maxLength={100}
-                  required
-                />
-              </label>
-            )}
-            <label>
-              {t("Email", "इमेल")}
-              <input
-                name="email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                required
-              />
-            </label>
-            <label>
-              {t("Password", "पासवर्ड")}
-              <input
-                name="password"
-                aria-label={t("Password", "पासवर्ड")}
-                type="password"
-                autoComplete={
-                  authForm === "register" ? "new-password" : "current-password"
-                }
-                minLength={authForm === "register" ? 12 : 1}
-                maxLength={128}
-                required
-              />
-              <small>
-                {authForm === "register"
-                  ? t("At least 12 characters.", "कम्तीमा १२ अक्षर।")
-                  : ""}
-              </small>
-            </label>
-            {authError && (
-              <p role="alert" className="error-message">
-                {authError}
-              </p>
-            )}
-            <div className="form-actions">
-              <button className="primary-button" disabled={authBusy}>
-                {authBusy
-                  ? t("Please wait…", "कृपया पर्खनुहोस्…")
-                  : authForm === "register"
-                    ? t("Create account", "खाता बनाउनुहोस्")
-                    : t("Sign in", "साइन इन")}
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={authBusy}
-                onClick={() => {
-                  setAuthForm(authForm === "login" ? "register" : "login");
-                  setAuthError("");
-                }}
-              >
-                {authForm === "login"
-                  ? t("Create an account", "नयाँ खाता बनाउनुहोस्")
-                  : t(
-                      "Use an existing account",
-                      "पहिलेको खाता प्रयोग गर्नुहोस्",
-                    )}
-              </button>
-            </div>
-          </form>
-        </section>
       )}
       {readiness && !readiness.runtime_ready && (
         <div className="notice" role="status">
@@ -811,6 +691,8 @@ export default function KnowledgeWorkspace({
                     {(
                       {
                         processing: t("Processing", "प्रशोधन हुँदैछ"),
+                        deleting: t("Deleting", "हटाउँदैछ"),
+                        delete_failed: t("Deletion failed", "हटाउन असफल"),
                         ready: t("Indexed", "सूचीकृत"),
                         partial_ocr: t(
                           "Partial · OCR needed",
@@ -846,47 +728,51 @@ export default function KnowledgeWorkspace({
                       {t("Read PDF", "PDF पढ्नुहोस्")}
                     </a>
                   )}
-                  {user?.role === "ADMIN" && doc.status !== "processing" && (
-                    <>
-                      <button
-                        className="text-button"
-                        disabled={deleting === doc.id}
-                        onClick={() => documentAction(doc.id, "reindex")}
-                      >
-                        {t("Reindex", "पुनः अनुक्रमण")}
-                      </button>
-                      {confirmDelete === doc.id ? (
-                        <>
-                          <span>
-                            {t(
-                              "Delete document and index?",
-                              "कागजात र अनुक्रमण हटाउने?",
-                            )}
-                          </span>
-                          <button
-                            className="danger-button"
-                            disabled={deleting === doc.id}
-                            onClick={() => documentAction(doc.id, "delete")}
-                          >
-                            {t("Confirm delete", "हटाउने पुष्टि")}
-                          </button>
-                          <button
-                            className="text-button"
-                            onClick={() => setConfirmDelete(null)}
-                          >
-                            {t("Cancel", "रद्द")}
-                          </button>
-                        </>
-                      ) : (
+                  {user?.role === "ADMIN" &&
+                    !["processing", "deleting"].includes(doc.status) && (
+                      <>
                         <button
-                          className="text-button danger"
-                          onClick={() => setConfirmDelete(doc.id)}
+                          className="text-button"
+                          disabled={
+                            deleting === doc.id ||
+                            doc.status === "delete_failed"
+                          }
+                          onClick={() => documentAction(doc.id, "reindex")}
                         >
-                          {t("Delete", "हटाउनुहोस्")}
+                          {t("Reindex", "पुनः अनुक्रमण")}
                         </button>
-                      )}
-                    </>
-                  )}
+                        {confirmDelete === doc.id ? (
+                          <>
+                            <span>
+                              {t(
+                                "Delete document and index?",
+                                "कागजात र अनुक्रमण हटाउने?",
+                              )}
+                            </span>
+                            <button
+                              className="danger-button"
+                              disabled={deleting === doc.id}
+                              onClick={() => documentAction(doc.id, "delete")}
+                            >
+                              {t("Confirm delete", "हटाउने पुष्टि")}
+                            </button>
+                            <button
+                              className="text-button"
+                              onClick={() => setConfirmDelete(null)}
+                            >
+                              {t("Cancel", "रद्द")}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="text-button danger"
+                            onClick={() => setConfirmDelete(doc.id)}
+                          >
+                            {t("Delete", "हटाउनुहोस्")}
+                          </button>
+                        )}
+                      </>
+                    )}
                 </div>
               </article>
             ))}
@@ -953,12 +839,9 @@ export default function KnowledgeWorkspace({
                   "प्रश्न र प्रमाण सुरक्षित राख्न साइन इन गर्नुहोस्।",
                 )}
               </p>
-              <button
-                className="primary-button"
-                onClick={() => setAuthForm("login")}
-              >
-                {t("Sign in", "साइन इन")}
-              </button>
+              <Link className="primary-button" href="/admin">
+                {t("Admin sign in", "प्रशासक साइन इन")}
+              </Link>
             </div>
           ) : history.length === 0 ? (
             <div className="empty-state">

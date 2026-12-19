@@ -6,7 +6,7 @@ Next.js App Router, React and TypeScript frontend for the proposal-based documen
 pnpm dev
 ```
 
-Run the FastAPI service in `../gov-assist-ai` on port 8000. Open http://localhost:3000. The server-only `KNOWLEDGE_API_URL` setting controls the document-service address; `.env.example` documents the default. Without the Python service the document workspace shows an unavailable-service message; supplementary service guides still work.
+Run the NestJS API in `../gov-assist-backend` on port 5000, plus the private AI service and processing worker. Open http://localhost:3000. The server-only `BACKEND_API_URL` setting points to NestJS (default `http://127.0.0.1:5000/api`). See [setup and migration](../docs/separate-services.md). The browser never calls FastAPI directly.
 
 - `src/components/knowledge-workspace.tsx`: accounts, document library, admin uploads, evidence-based questions, search, history and feedback.
 - `src/app/api/knowledge/[...path]/route.ts`: restricted same-origin proxy, cookie forwarding, request-size bound and error handling.

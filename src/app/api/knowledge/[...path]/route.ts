@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 const allowed =
-  /^(health|readiness|auth\/(admin\/login|register|login|logout|me)|documents(?:\/[a-f0-9-]+(?:\/(file|reindex|pages\/[1-9][0-9]{0,2}))?)?|search|query|history(?:\/[a-f0-9-]+\/feedback)?)$/;
+  /^(health|readiness|auth\/(admin\/login|logout|me)|documents(?:\/[a-f0-9-]+(?:\/(file|reindex|pages\/[1-9][0-9]{0,2}))?)?|search|query|history(?:\/[a-f0-9-]+\/feedback)?)$/;
 async function proxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
@@ -47,7 +47,7 @@ async function proxy(
     }
   }
   try {
-    const base = process.env.KNOWLEDGE_API_URL ?? "http://127.0.0.1:8000";
+    const base = process.env.BACKEND_API_URL ?? "http://127.0.0.1:5000/api";
     const upstream = await fetch(`${base.replace(/\/$/, "")}/${resource}`, {
       method: request.method,
       headers,
