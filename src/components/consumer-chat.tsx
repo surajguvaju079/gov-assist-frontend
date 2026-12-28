@@ -239,7 +239,7 @@ export default function ConsumerChat() {
                       <span>{t("Sources", "स्रोत")}</span>
                       {m.sources.map((s, n) => (
                         <button
-                          key={s.chunk_id}
+                          key={`${s.chunk_id}:${n}`}
                           onClick={() =>
                             setEvidence({
                               documentId: s.document_id,

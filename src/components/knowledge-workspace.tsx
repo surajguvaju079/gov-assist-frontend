@@ -258,7 +258,7 @@ export default function KnowledgeWorkspace({
   }
   function evidenceCard(item: Evidence, index: number) {
     return (
-      <article className="evidence-card" key={item.chunk_id}>
+      <article className="evidence-card" key={`${item.chunk_id}:${index}`}>
         <div className="evidence-heading">
           <span className="citation-number">
             [{item.citation ?? index + 1}]
