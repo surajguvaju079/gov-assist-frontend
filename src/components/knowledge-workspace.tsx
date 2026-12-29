@@ -404,12 +404,17 @@ export default function KnowledgeWorkspace({
             : t("Keyword retrieval baseline", "शब्दमा आधारित प्रारम्भिक खोज")}
         </span>
         <span>
-          {health?.generation_backend === "ollama"
+          {health?.generation_backend === "gemini"
             ? t(
-                "Local generation configured",
-                "स्थानीय उत्तर उत्पादन कन्फिगर गरिएको",
+                "Gemini generation configured",
+                "Gemini उत्तर उत्पादन कन्फिगर गरिएको",
               )
-            : t("Original evidence excerpts", "मूल प्रमाणका अंश")}
+            : health?.generation_backend === "ollama"
+              ? t(
+                  "Local generation configured",
+                  "स्थानीय उत्तर उत्पादन कन्फिगर गरिएको",
+                )
+              : t("Original evidence excerpts", "मूल प्रमाणका अंश")}
         </span>
       </div>
       <nav
