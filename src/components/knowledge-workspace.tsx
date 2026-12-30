@@ -305,13 +305,15 @@ export default function KnowledgeWorkspace({
       <div className="knowledge-heading">
         <div>
           <span className="eyebrow">
-            {t("GOVERNMENT DOCUMENT INTELLIGENCE", "सरकारी कागजात जानकारी")}
+            {t("THE KNOWLEDGE WORKSPACE", "कागजात कार्यक्षेत्र")}
           </span>
-          <h1>{t("Answers you can trace.", "स्रोतसम्म पुग्ने उत्तर।")}</h1>
+          <h1>
+            {t("A home for trusted information.", "विश्वसनीय जानकारीको आधार।")}
+          </h1>
           <p>
             {t(
-              "Ask a question. Find the evidence. Open the exact source page.",
-              "प्रश्न सोध्नुहोस्। प्रमाण खोज्नुहोस्। सम्बन्धित स्रोत पृष्ठ खोल्नुहोस्।",
+              "Manage official documents, review the evidence, and keep the knowledge base up to date.",
+              "आधिकारिक कागजात व्यवस्थापन गर्नुहोस्, प्रमाण जाँच्नुहोस् र जानकारी अद्यावधिक राख्नुहोस्।",
             )}
           </p>
         </div>

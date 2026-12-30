@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Commit documented environment defaults, never credentials.
 !.env.example
+
+# Isolated design QA build.
+/.next-preview/
