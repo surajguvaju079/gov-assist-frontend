@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { Language } from "@/lib/services";
 import EvidenceViewer, { type EvidenceSelection } from "./evidence-viewer";
+import AnswerContent from "./answer-content";
+import { Icon } from "./ui-icons";
 
 type User = { id: string; name: string; email: string; role: "USER" | "ADMIN" };
 type Document = {
@@ -76,11 +78,33 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
     );
   return data;
 }
+
 const json = (data: unknown): RequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(data),
 });
+
+async function fetchWorkspaceSnapshot(onUnauthorized?: () => void) {
+  const [docs, status, readinessResult] = await Promise.all([
+    api<Document[]>("documents").catch((error) => {
+      if (error.status === 401) onUnauthorized?.();
+      throw error;
+    }),
+    api<Health>("health"),
+    fetch("/api/knowledge/readiness", { signal: AbortSignal.timeout(8000) })
+      .then((response) => response.json())
+      .catch(() => null),
+  ]);
+  return {
+    docs,
+    status,
+    readiness:
+      readinessResult && typeof readinessResult.ready === "boolean"
+        ? (readinessResult as Readiness)
+        : null,
+  };
+}
 
 export default function KnowledgeWorkspace({
   language,
@@ -113,36 +137,30 @@ export default function KnowledgeWorkspace({
   const [message, setMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+
   const refresh = useCallback(async () => {
-    const [docs, status, readinessResult] = await Promise.all([
-      api<Document[]>("documents").catch((error) => {
-        if (error.status === 401) onSignedOut?.();
-        throw error;
-      }),
-      api<Health>("health"),
-      fetch("/api/knowledge/readiness", { signal: AbortSignal.timeout(8000) })
-        .then((response) => response.json())
-        .catch(() => null),
-    ]);
-    setDocuments(docs);
-    setHealth(status);
-    setReadiness(
-      readinessResult && typeof readinessResult.ready === "boolean"
-        ? readinessResult
-        : null,
-    );
+    const snapshot = await fetchWorkspaceSnapshot(onSignedOut);
+    setDocuments(snapshot.docs);
+    setHealth(snapshot.status);
+    setReadiness(snapshot.readiness);
   }, [onSignedOut]);
+
   useEffect(() => {
     let mounted = true;
-    Promise.all([api<User>("auth/me").catch(() => null), refresh()])
-      .then(([account]) => {
-        if (mounted) {
-          setUser(account);
-          if (!account) onSignedOut?.();
-        }
+    Promise.all([
+      api<User>("auth/me").catch(() => null),
+      fetchWorkspaceSnapshot(onSignedOut),
+    ])
+      .then(([account, snapshot]) => {
+        if (!mounted) return;
+        setUser(account);
+        setDocuments(snapshot.docs);
+        setHealth(snapshot.status);
+        setReadiness(snapshot.readiness);
+        if (!account) onSignedOut?.();
       })
       .catch((e) => {
-        if (mounted) setError(e.message);
+        if (mounted) setError((e as Error).message);
       })
       .finally(() => {
         if (mounted) setInitializing(false);
@@ -150,15 +168,23 @@ export default function KnowledgeWorkspace({
     return () => {
       mounted = false;
     };
-  }, [refresh, onSignedOut]);
+  }, [onSignedOut]);
+
   useEffect(() => {
     if (!documents.some((d) => ["processing", "deleting"].includes(d.status)))
       return;
     const interval = setInterval(() => {
-      refresh().catch(() => {});
+      fetchWorkspaceSnapshot(onSignedOut)
+        .then((snapshot) => {
+          setDocuments(snapshot.docs);
+          setHealth(snapshot.status);
+          setReadiness(snapshot.readiness);
+        })
+        .catch(() => {});
     }, 2500);
     return () => clearInterval(interval);
-  }, [documents, refresh]);
+  }, [documents, onSignedOut]);
+
   async function loadHistory() {
     try {
       setHistory(await api<History[]>("history"));
@@ -166,6 +192,7 @@ export default function KnowledgeWorkspace({
       setError((e as Error).message);
     }
   }
+
   async function logout() {
     setAuthBusy(true);
     try {
@@ -181,6 +208,7 @@ export default function KnowledgeWorkspace({
       setAuthBusy(false);
     }
   }
+
   async function query(searchOnly = false) {
     if (!question.trim() || busy) return;
     setBusy(true);
@@ -205,6 +233,7 @@ export default function KnowledgeWorkspace({
       setBusy(false);
     }
   }
+
   async function upload(form: HTMLFormElement) {
     setUploadBusy(true);
     setError("");
@@ -225,6 +254,7 @@ export default function KnowledgeWorkspace({
       setUploadBusy(false);
     }
   }
+
   async function documentAction(id: string, action: "delete" | "reindex") {
     setError("");
     setDeleting(id);
@@ -242,6 +272,7 @@ export default function KnowledgeWorkspace({
       setDeleting(null);
     }
   }
+
   async function feedback(value: "helpful" | "unhelpful") {
     if (!answer?.query_id) return;
     try {
@@ -256,12 +287,13 @@ export default function KnowledgeWorkspace({
       setError((e as Error).message);
     }
   }
+
   function evidenceCard(item: Evidence, index: number) {
     return (
       <article className="evidence-card" key={`${item.chunk_id}:${index}`}>
         <div className="evidence-heading">
           <span className="citation-number">
-            [{item.citation ?? index + 1}]
+            {item.citation ?? index + 1}
           </span>
           <div>
             <h3>{item.title}</h3>
@@ -284,15 +316,30 @@ export default function KnowledgeWorkspace({
               })
             }
           >
+            <Icon name="book" />
             {t("Review cited page", "उद्धृत पृष्ठ जाँच्नुहोस्")}
           </button>
           <a href={item.source_url} target="_blank" rel="noreferrer">
-            {t("Official source", "आधिकारिक स्रोत")}
+            <span>{t("Official source", "आधिकारिक स्रोत")}</span>
+            <Icon name="external" />
           </a>
         </div>
       </article>
     );
   }
+
+  const readyCount = documents.filter((d) =>
+    ["ready", "partial_ocr"].includes(d.status),
+  ).length;
+  const initials = user?.name
+    ? user.name
+        .split(/\s+/)
+        .map((part) => part[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "AD";
+
   return (
     <div className="knowledge-workspace">
       {evidenceSelection && (
@@ -305,21 +352,24 @@ export default function KnowledgeWorkspace({
       <div className="knowledge-heading">
         <div>
           <span className="eyebrow">
-            {t("THE KNOWLEDGE WORKSPACE", "कागजात कार्यक्षेत्र")}
+            {t("Knowledge Workspace", "कागजात कार्यक्षेत्र")}
           </span>
           <h1>
-            {t("A home for trusted information.", "विश्वसनीय जानकारीको आधार।")}
+            {t("Trusted documents, clearly managed.", "विश्वसनीय कागजात व्यवस्थापन।")}
           </h1>
           <p>
             {t(
-              "Manage official documents, review the evidence, and keep the knowledge base up to date.",
-              "आधिकारिक कागजात व्यवस्थापन गर्नुहोस्, प्रमाण जाँच्नुहोस् र जानकारी अद्यावधिक राख्नुहोस्।",
+              "Upload official PDFs, verify indexed passages, and test retrieval quality across your document library.",
+              "आधिकारिक PDF अपलोड गर्नुहोस्, सूचीकृत अंश जाँच्नुहोस् र कागजात भण्डारको खोज गुणस्तर परीक्षण गर्नुहोस्।",
             )}
           </p>
         </div>
         <div className="account-actions">
           {user ? (
             <>
+              <span className="account-avatar" aria-hidden="true">
+                {initials}
+              </span>
               <span className="account-name">
                 {user.name}
                 <small>
@@ -343,23 +393,25 @@ export default function KnowledgeWorkspace({
           )}
         </div>
       </div>
+
       {error && (
         <div className="knowledge-error" role="alert">
-          {error}
+          <span>{error}</span>
           <button
             className="text-button"
             onClick={() => {
               setError("");
-              refresh().catch((e) => setError(e.message));
+              refresh().catch((e) => setError((e as Error).message));
             }}
           >
+            <Icon name="refresh" />
             {t("Retry", "पुनः प्रयास")}
           </button>
         </div>
       )}
       {message && (
         <div className="notice" role="status">
-          {message}
+          <span>{message}</span>
           <button className="text-button" onClick={() => setMessage("")}>
             {t("Dismiss", "बन्द गर्नुहोस्")}
           </button>
@@ -386,54 +438,77 @@ export default function KnowledgeWorkspace({
               )}
         </div>
       )}
-      <div className="knowledge-status">
-        <span>
-          <strong>
-            {
-              documents.filter((d) =>
-                ["ready", "partial_ocr"].includes(d.status),
-              ).length
-            }
-          </strong>{" "}
-          {t("searchable documents", "खोज्न मिल्ने कागजात")}
-        </span>
-        <span>
-          {health?.embedding_backend === "ollama"
-            ? t(
-                "Semantic retrieval configured",
-                "अर्थमा आधारित खोज कन्फिगर गरिएको",
-              )
-            : t("Keyword retrieval baseline", "शब्दमा आधारित प्रारम्भिक खोज")}
-        </span>
-        <span>
-          {health?.generation_backend === "gemini"
-            ? t(
-                "Gemini generation configured",
-                "Gemini उत्तर उत्पादन कन्फिगर गरिएको",
-              )
-            : health?.generation_backend === "ollama"
-              ? t(
-                  "Local generation configured",
-                  "स्थानीय उत्तर उत्पादन कन्फिगर गरिएको",
-                )
-              : t("Original evidence excerpts", "मूल प्रमाणका अंश")}
-        </span>
+
+      <div className="knowledge-stats-grid">
+        <div className="knowledge-stat-card">
+          <span className="knowledge-stat-icon" aria-hidden="true">
+            <Icon name="database" />
+          </span>
+          <div>
+            <span className="knowledge-stat-label">
+              {t("Searchable library", "खोज्न मिल्ने भण्डार")}
+            </span>
+            <span className="knowledge-stat-value">
+              {readyCount}{" "}
+              {t(
+                readyCount === 1 ? "indexed document" : "indexed documents",
+                "सूचीकृत कागजात",
+              )}
+            </span>
+          </div>
+        </div>
+        <div className="knowledge-stat-card">
+          <span className="knowledge-stat-icon" aria-hidden="true">
+            <Icon name="layers" />
+          </span>
+          <div>
+            <span className="knowledge-stat-label">
+              {t("Retrieval engine", "खोज प्रणाली")}
+            </span>
+            <span className="knowledge-stat-value">
+              {health?.embedding_backend === "ollama"
+                ? t("Semantic retrieval", "अर्थमा आधारित खोज")
+                : t("Keyword baseline", "शब्दमा आधारित खोज")}
+            </span>
+          </div>
+        </div>
+        <div className="knowledge-stat-card">
+          <span className="knowledge-stat-icon" aria-hidden="true">
+            <Icon name="cpu" />
+          </span>
+          <div>
+            <span className="knowledge-stat-label">
+              {t("Answer synthesis", "उत्तर उत्पादन")}
+            </span>
+            <span className="knowledge-stat-value">
+              {health?.generation_backend === "gemini"
+                ? t("Gemini generation", "Gemini उत्तर उत्पादन")
+                : health?.generation_backend === "ollama"
+                  ? t("Local generation", "स्थानीय उत्तर उत्पादन")
+                  : t("Evidence excerpts", "मूल प्रमाणका अंश")}
+            </span>
+          </div>
+        </div>
       </div>
+
       <nav
         className="knowledge-tabs"
         aria-label={t("Document workspace", "कागजात कार्यक्षेत्र")}
       >
         <button aria-pressed={tab === "ask"} onClick={() => setTab("ask")}>
-          {t("Ask & search", "प्रश्न तथा खोज")}
+          <Icon name="search" />
+          <span>{t("Ask & search", "प्रश्न तथा खोज")}</span>
         </button>
         <button
           aria-pressed={tab === "documents"}
           onClick={() => {
             setTab("documents");
-            refresh().catch((e) => setError(e.message));
+            refresh().catch((e) => setError((e as Error).message));
           }}
         >
-          {t("Document library", "कागजात भण्डार")}
+          <Icon name="file" />
+          <span>{t("Document library", "कागजात भण्डार")}</span>
+          <span className="tab-count-pill">{documents.length}</span>
         </button>
         <button
           aria-pressed={tab === "history"}
@@ -442,13 +517,15 @@ export default function KnowledgeWorkspace({
             if (user) loadHistory();
           }}
         >
-          {t("My questions", "मेरा प्रश्न")}
+          <Icon name="clock" />
+          <span>{t("My questions", "मेरा प्रश्न")}</span>
         </button>
       </nav>
+
       {tab === "ask" && (
         <>
           <section className="panel document-question">
-            <h2>{t("What would you like to know?", "के जान्न चाहनुहुन्छ?")}</h2>
+            <h2>{t("Test the knowledge base", "कागजात भण्डार परीक्षण गर्नुहोस्")}</h2>
             <p>
               {t(
                 "Answers use the documents in this library. Citations refer to PDF page positions.",
@@ -480,22 +557,26 @@ export default function KnowledgeWorkspace({
                 required
               />
               <div className="question-actions">
-                <small>{question.length}/1000</small>
+                <small>{question.length} / 1000</small>
                 <button
                   className="secondary-button"
                   type="button"
                   disabled={busy || !question.trim() || !health}
                   onClick={() => query(true)}
                 >
-                  {t("Search documents", "कागजात खोज्नुहोस्")}
+                  <Icon name="search" />
+                  <span>{t("Search documents", "कागजात खोज्नुहोस्")}</span>
                 </button>
                 <button
                   className="primary-button"
                   disabled={busy || !question.trim() || !health}
                 >
-                  {busy
-                    ? t("Finding evidence…", "प्रमाण खोज्दै…")
-                    : t("Ask a question", "प्रश्न सोध्नुहोस्")}
+                  <Icon name="sparkles" />
+                  <span>
+                    {busy
+                      ? t("Finding evidence…", "प्रमाण खोज्दै…")
+                      : t("Ask a question", "प्रश्न सोध्नुहोस्")}
+                  </span>
                 </button>
               </div>
             </form>
@@ -513,7 +594,7 @@ export default function KnowledgeWorkspace({
               <div className="section-heading">
                 <div>
                   <span className="eyebrow">
-                    {t("YOUR QUESTION", "तपाईंको प्रश्न")}
+                    {t("Your question", "तपाईंको प्रश्न")}
                   </span>
                   <h2>{asked}</h2>
                 </div>
@@ -527,7 +608,21 @@ export default function KnowledgeWorkspace({
                 </span>
               </div>
               <div className="panel answer-panel">
-                <p className="answer-text">{answer.answer}</p>
+                <AnswerContent
+                  text={answer.answer}
+                  sourceCount={answer.sources.length}
+                  onCitation={(n) => {
+                    const source = answer.sources[n];
+                    if (source) {
+                      setEvidenceSelection({
+                        documentId: source.document_id,
+                        page: source.page,
+                        chunkId: source.chunk_id,
+                        excerpt: source.excerpt,
+                      });
+                    }
+                  }}
+                />
                 {answer.warning && (
                   <p className="answer-warning">{answer.warning}</p>
                 )}
@@ -535,10 +630,12 @@ export default function KnowledgeWorkspace({
                   <div className="feedback-actions">
                     <span>{t("Was this useful?", "के यो उपयोगी भयो?")}</span>
                     <button onClick={() => feedback("helpful")}>
-                      {t("Helpful", "उपयोगी")}
+                      <Icon name="thumbs-up" />
+                      <span>{t("Helpful", "उपयोगी")}</span>
                     </button>
                     <button onClick={() => feedback("unhelpful")}>
-                      {t("Needs improvement", "सुधार आवश्यक")}
+                      <Icon name="thumbs-down" />
+                      <span>{t("Needs improvement", "सुधार आवश्यक")}</span>
                     </button>
                   </div>
                 )}
@@ -547,8 +644,8 @@ export default function KnowledgeWorkspace({
                 <>
                   <h3 className="evidence-title">
                     {t(
-                      "Inspect the supporting evidence",
-                      "समर्थन गर्ने प्रमाण हेर्नुहोस्",
+                      "Supporting evidence",
+                      "समर्थन गर्ने प्रमाण",
                     )}
                   </h3>
                   <p className="fine-print">
@@ -581,6 +678,9 @@ export default function KnowledgeWorkspace({
               </div>
               {searchResults.length === 0 && (
                 <div className="empty-state">
+                  <span className="empty-state-icon" aria-hidden="true">
+                    <Icon name="search" />
+                  </span>
                   <h3>
                     {t(
                       "No supporting passages found.",
@@ -599,25 +699,27 @@ export default function KnowledgeWorkspace({
           )}
         </>
       )}
+
       {tab === "documents" && (
         <>
           <div className="section-heading">
             <div>
               <h2>
-                {t("The knowledge behind the answers", "उत्तरपछाडिको ज्ञान")}
+                {t("Document library", "कागजात भण्डार")}
               </h2>
               <p>
                 {t(
-                  "Public documents, uploaded and reviewed by an administrator.",
+                  "Official documents uploaded and reviewed by an administrator.",
                   "प्रशासकले अपलोड र समीक्षा गरेका सार्वजनिक कागजात।",
                 )}
               </p>
             </div>
             <button
               className="secondary-button"
-              onClick={() => refresh().catch((e) => setError(e.message))}
+              onClick={() => refresh().catch((e) => setError((e as Error).message))}
             >
-              {t("Refresh", "रिफ्रेस")}
+              <Icon name="refresh" />
+              <span>{t("Refresh", "रिफ्रेस")}</span>
             </button>
           </div>
           {user?.role === "ADMIN" && (
@@ -638,11 +740,27 @@ export default function KnowledgeWorkspace({
               >
                 <label>
                   {t("Document title", "कागजात शीर्षक")}
-                  <input name="title" maxLength={200} required />
+                  <input
+                    name="title"
+                    maxLength={200}
+                    placeholder={t(
+                      "e.g. Passport Application Guidelines",
+                      "जस्तै: राहदानी आवेदन निर्देशन",
+                    )}
+                    required
+                  />
                 </label>
                 <label>
                   {t("Department", "विभाग")}
-                  <input name="department" maxLength={150} required />
+                  <input
+                    name="department"
+                    maxLength={150}
+                    placeholder={t(
+                      "e.g. Department of Passports",
+                      "जस्तै: राहदानी विभाग",
+                    )}
+                    required
+                  />
                 </label>
                 <label className="full-width">
                   {t("Official source URL", "आधिकारिक स्रोत URL")}
@@ -675,9 +793,12 @@ export default function KnowledgeWorkspace({
                   </small>
                 </label>
                 <button className="primary-button" disabled={uploadBusy}>
-                  {uploadBusy
-                    ? t("Uploading…", "अपलोड हुँदैछ…")
-                    : t("Upload & index", "अपलोड तथा अनुक्रमण")}
+                  <Icon name="upload" />
+                  <span>
+                    {uploadBusy
+                      ? t("Uploading…", "अपलोड हुँदैछ…")
+                      : t("Upload & index", "अपलोड तथा अनुक्रमण")}
+                  </span>
                 </button>
               </form>
             </section>
@@ -688,11 +809,20 @@ export default function KnowledgeWorkspace({
                 <div className="document-row-heading">
                   <div>
                     <h3>{doc.title}</h3>
-                    <p>
-                      {doc.department} · {doc.language.toUpperCase()} ·{" "}
-                      {doc.page_count} {t("pages", "पृष्ठ")} · {doc.chunk_count}{" "}
-                      {t("passages", "अंश")}
-                    </p>
+                    <div className="document-meta">
+                      <span className="document-meta-pill">
+                        {doc.department}
+                      </span>
+                      <span className="document-meta-pill">
+                        {doc.language.toUpperCase()}
+                      </span>
+                      <span className="document-meta-pill">
+                        {doc.page_count} {t("pages", "पृष्ठ")}
+                      </span>
+                      <span className="document-meta-pill">
+                        {doc.chunk_count} {t("passages", "अंश")}
+                      </span>
+                    </div>
                   </div>
                   <span className={`document-state state-${doc.status}`}>
                     {(
@@ -720,11 +850,13 @@ export default function KnowledgeWorkspace({
                         setEvidenceSelection({ documentId: doc.id, page: 1 })
                       }
                     >
+                      <Icon name="book" />
                       {t("Review pages", "पृष्ठ जाँच्नुहोस्")}
                     </button>
                   )}
                   <a href={doc.source_url} target="_blank" rel="noreferrer">
-                    {t("Official source", "आधिकारिक स्रोत")}
+                    <span>{t("Official source", "आधिकारिक स्रोत")}</span>
+                    <Icon name="external" />
                   </a>
                   {["ready", "partial_ocr"].includes(doc.status) && (
                     <a
@@ -732,7 +864,8 @@ export default function KnowledgeWorkspace({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      {t("Read PDF", "PDF पढ्नुहोस्")}
+                      <Icon name="file" />
+                      <span>{t("Read PDF", "PDF पढ्नुहोस्")}</span>
                     </a>
                   )}
                   {user?.role === "ADMIN" &&
@@ -746,6 +879,7 @@ export default function KnowledgeWorkspace({
                           }
                           onClick={() => documentAction(doc.id, "reindex")}
                         >
+                          <Icon name="refresh" />
                           {t("Reindex", "पुनः अनुक्रमण")}
                         </button>
                         {confirmDelete === doc.id ? (
@@ -761,6 +895,7 @@ export default function KnowledgeWorkspace({
                               disabled={deleting === doc.id}
                               onClick={() => documentAction(doc.id, "delete")}
                             >
+                              <Icon name="trash" />
                               {t("Confirm delete", "हटाउने पुष्टि")}
                             </button>
                             <button
@@ -775,6 +910,7 @@ export default function KnowledgeWorkspace({
                             className="text-button danger"
                             onClick={() => setConfirmDelete(doc.id)}
                           >
+                            <Icon name="trash" />
                             {t("Delete", "हटाउनुहोस्")}
                           </button>
                         )}
@@ -786,6 +922,9 @@ export default function KnowledgeWorkspace({
           </div>
           {documents.length === 0 && (
             <div className="empty-state">
+              <span className="empty-state-icon" aria-hidden="true">
+                <Icon name="file" />
+              </span>
               <h3>
                 {initializing
                   ? t("Loading the library…", "भण्डार लोड हुँदैछ…")
@@ -804,6 +943,7 @@ export default function KnowledgeWorkspace({
           )}
         </>
       )}
+
       {tab === "history" && (
         <>
           <div className="section-heading">
@@ -818,7 +958,7 @@ export default function KnowledgeWorkspace({
             </div>
             {user && history.length > 0 && (
               <button
-                className="text-button"
+                className="text-button danger"
                 onClick={async () => {
                   try {
                     await api("history", { method: "DELETE" });
@@ -828,12 +968,16 @@ export default function KnowledgeWorkspace({
                   }
                 }}
               >
+                <Icon name="trash" />
                 {t("Clear history", "इतिहास हटाउनुहोस्")}
               </button>
             )}
           </div>
           {!user ? (
             <div className="empty-state">
+              <span className="empty-state-icon" aria-hidden="true">
+                <Icon name="lock" />
+              </span>
               <h3>
                 {t(
                   "Keep your research together.",
@@ -852,6 +996,9 @@ export default function KnowledgeWorkspace({
             </div>
           ) : history.length === 0 ? (
             <div className="empty-state">
+              <span className="empty-state-icon" aria-hidden="true">
+                <Icon name="clock" />
+              </span>
               <h3>{t("No saved questions yet.", "अहिलेसम्म प्रश्न छैन।")}</h3>
               <p>
                 {t(
@@ -872,20 +1019,32 @@ export default function KnowledgeWorkspace({
                     setTab("ask");
                   }}
                 >
-                  <strong>{item.question}</strong>
-                  <small>
-                    {new Date(item.created_at).toLocaleString(
-                      language === "ne" ? "ne-NP" : "en-US",
-                    )}{" "}
-                    · {item.response.sources.length} {t("sources", "स्रोत")}
-                    {item.feedback ? ` · ${item.feedback}` : ""}
-                  </small>
+                  <div className="history-item-content">
+                    <strong>{item.question}</strong>
+                    <small>
+                      <span>
+                        {new Date(item.created_at).toLocaleString(
+                          language === "ne" ? "ne-NP" : "en-US",
+                        )}
+                      </span>
+                      <span className="document-meta-pill">
+                        {item.response.sources.length} {t("sources", "स्रोत")}
+                      </span>
+                      {item.feedback && (
+                        <span className="document-meta-pill">
+                          {item.feedback}
+                        </span>
+                      )}
+                    </small>
+                  </div>
+                  <Icon name="arrow-right" />
                 </button>
               ))}
             </div>
           )}
         </>
       )}
+
       <div className="knowledge-footnote">
         {t(
           "Educational research project. Answers depend on the indexed documents. Verify current requirements with the responsible office. This service does not provide legal advice or process government applications.",

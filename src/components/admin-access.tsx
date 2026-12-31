@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import KnowledgeWorkspace from "./knowledge-workspace";
 import { Brand, BrandMark, Icon } from "./ui-icons";
 import type { Language } from "@/lib/services";
+
 export default function AdminAccess() {
   const [authorized, setAuthorized] = useState(false);
   const signedOut = useCallback(() => setAuthorized(false), []);
@@ -12,6 +13,7 @@ export default function AdminAccess() {
   const [error, setError] = useState("");
   const [language, setLanguage] = useState<Language>("en");
   const [showPassword, setShowPassword] = useState(false);
+
   useEffect(() => {
     fetch("/api/knowledge/auth/me")
       .then(async (r) => {
@@ -24,6 +26,7 @@ export default function AdminAccess() {
       )
       .finally(() => setChecking(false));
   }, []);
+
   async function login(form: HTMLFormElement) {
     const fields = new FormData(form);
     setBusy(true);
@@ -54,6 +57,7 @@ export default function AdminAccess() {
       setBusy(false);
     }
   }
+
   if (checking)
     return (
       <main className="admin-checking">
@@ -61,6 +65,7 @@ export default function AdminAccess() {
         <p role="status">Checking administrator session…</p>
       </main>
     );
+
   if (!authorized)
     return (
       <main className="admin-login-page">
@@ -75,26 +80,26 @@ export default function AdminAccess() {
             </h1>
             <p>
               Keep the documents behind every answer clear, current, and easy to
-              trust.
+              verify.
             </p>
             <ul>
               <li>
-                <Icon name="file" />
-                <span>Add official source documents</span>
+                <Icon name="upload" />
+                <span>Add and index official source PDFs</span>
               </li>
               <li>
                 <Icon name="book" />
-                <span>Review the evidence, page by page</span>
+                <span>Inspect extracted evidence, page by page</span>
               </li>
               <li>
                 <Icon name="shield" />
-                <span>Keep public information in good hands</span>
+                <span>Keep public guidance trustworthy and up to date</span>
               </li>
             </ul>
           </div>
           <div className="admin-story-footer">
             <span>GovAssist Nepal</span>
-            <span>Made for a clearer way forward.</span>
+            <span>Built for clear, verifiable public guidance.</span>
           </div>
           <svg
             className="admin-landscape"
@@ -105,24 +110,23 @@ export default function AdminAccess() {
               d="m-40 290 170-220 95 135L350 25l290 335M-40 320 185-185 105 115L400 95l190 230M10 350l185-145 90 100 105-140 180 190"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1"
+              strokeWidth="1.2"
             />
           </svg>
         </aside>
         <section className="admin-login-main">
           <Link href="/" className="admin-back">
             <Icon name="arrow-left" />
-            Back to public chat
+            <span>Back to public chat</span>
           </Link>
           <div className="admin-login-card">
             <span className="admin-login-icon">
               <Icon name="lock" />
             </span>
-            <span className="eyebrow">ADMINISTRATOR ACCESS</span>
-            <h2>Welcome back.</h2>
+            <span className="eyebrow">Administrator Access</span>
+            <h2>Welcome back</h2>
             <p>
-              Sign in to manage the documents that help people find their next
-              step.
+              Sign in to manage the official documents powering GovAssist Nepal.
             </p>
             <form
               className="knowledge-form"
@@ -138,7 +142,7 @@ export default function AdminAccess() {
                   name="email"
                   type="email"
                   autoComplete="username"
-                  placeholder="you@example.com"
+                  placeholder="admin@govassist.np"
                   required
                   maxLength={254}
                   disabled={busy}
@@ -169,26 +173,27 @@ export default function AdminAccess() {
               </label>
               {error && (
                 <p className="error-message" role="alert">
-                  <Icon name="help" />
-                  {error}
+                  <Icon name="alert" />
+                  <span>{error}</span>
                 </p>
               )}
               <button className="primary-button" disabled={busy}>
-                {busy ? "Signing in…" : "Sign in as admin"}
+                <span>{busy ? "Signing in…" : "Sign in to workspace"}</span>
                 <Icon name="arrow-right" />
               </button>
             </form>
             <p className="admin-login-footnote">
               <Icon name="shield" />
-              Access is limited to authorized administrators.
+              <span>Access is restricted to authorized administrators.</span>
             </p>
           </div>
           <span className="admin-login-bottom">
-            A little care behind every answer.
+            GovAssist Nepal · Knowledge Administration
           </span>
         </section>
       </main>
     );
+
   return (
     <div className="admin-shell">
       <header>
@@ -199,14 +204,14 @@ export default function AdminAccess() {
         <div className="admin-header-actions">
           <Link href="/">
             <Icon name="arrow-left" />
-            Public chat
+            <span>Public chat</span>
           </Link>
           <button
             className="admin-language-button"
             onClick={() => setLanguage(language === "en" ? "ne" : "en")}
           >
             <Icon name="globe" />
-            {language === "en" ? "नेपाली" : "English"}
+            <span>{language === "en" ? "नेपाली" : "English"}</span>
           </button>
         </div>
       </header>

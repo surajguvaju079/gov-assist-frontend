@@ -30,8 +30,9 @@ function inline(
             key={index}
             onClick={() => onCitation(Number(citation[1]) - 1)}
             aria-label={`Review source ${citation[1]}`}
+            title={`Review source ${citation[1]}`}
           >
-            {part}
+            {citation[1]}
           </button>
         );
       return <Fragment key={index}>{part}</Fragment>;

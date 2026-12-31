@@ -21,6 +21,7 @@ type Message = {
   mode?: string;
 };
 type Chat = { id: number; title: string; messages: Message[] };
+
 export default function ConsumerChat() {
   const [language, setLanguage] = useState<Language>("en");
   const [chats, setChats] = useState<Chat[]>([
@@ -31,25 +32,37 @@ export default function ConsumerChat() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
+  const [highlightComposer, setHighlightComposer] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceSelection | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLElement>(null);
   const helpDialog = useRef<HTMLDialogElement>(null);
+  const nextChatId = useRef(2);
   const t = (en: string, ne: string) => (language === "en" ? en : ne);
-  const chat = chats.find((c) => c.id === active)!;
+  const chat = chats.find((c) => c.id === active) ?? chats[0];
+
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [chat.messages, busy]);
+
   useEffect(() => {
     if (!composer.current) return;
     composer.current.style.height = "auto";
-    composer.current.style.height = `${Math.min(168, Math.max(60, composer.current.scrollHeight))}px`;
+    composer.current.style.height = `${Math.min(168, Math.max(54, composer.current.scrollHeight))}px`;
   }, [input]);
+
+  useEffect(() => {
+    if (!highlightComposer) return;
+    const timer = setTimeout(() => setHighlightComposer(false), 700);
+    return () => clearTimeout(timer);
+  }, [highlightComposer]);
+
   useEffect(() => {
     if (!menu) return;
     navigation.current
@@ -72,12 +85,15 @@ export default function ConsumerChat() {
       desktop.removeEventListener("change", resize);
     };
   }, [menu]);
+
   function choosePrompt(question: string) {
     setInput(question);
+    setHighlightComposer(true);
     composer.current?.focus();
   }
+
   function startChat() {
-    const id = Date.now();
+    const id = nextChatId.current++;
     setChats((c) => [
       ...c,
       { id, title: t("New conversation", "नयाँ कुराकानी"), messages: [] },
@@ -88,10 +104,30 @@ export default function ConsumerChat() {
     setMenu(false);
     composer.current?.focus();
   }
+
+  function deleteChat(id: number) {
+    if (busy) return;
+    if (chats.length <= 1) {
+      const nextId = nextChatId.current++;
+      setChats([
+        { id: nextId, title: t("New conversation", "नयाँ कुराकानी"), messages: [] },
+      ]);
+      setActive(nextId);
+      setError("");
+      return;
+    }
+    const remaining = chats.filter((c) => c.id !== id);
+    setChats(remaining);
+    if (active === id) {
+      setActive(remaining[remaining.length - 1].id);
+      setError("");
+    }
+  }
+
   async function send(value = input) {
     const question = value.trim();
     if (!question || busy) return;
-    const id = active;
+    const id = chat.id;
     setInput("");
     setBusy(true);
     setError("");
@@ -159,6 +195,7 @@ export default function ConsumerChat() {
       requestAnimationFrame(() => composer.current?.focus());
     }
   }
+
   function review(source: Source) {
     setEvidence({
       documentId: source.document_id,
@@ -167,6 +204,7 @@ export default function ConsumerChat() {
       excerpt: source.excerpt,
     });
   }
+
   const suggestions = [
     {
       icon: "file" as const,
@@ -196,6 +234,11 @@ export default function ConsumerChat() {
       ),
     },
   ];
+
+  const activeTitle = chat.messages.length
+    ? chat.title
+    : t("New conversation", "नयाँ कुराकानी");
+
   return (
     <div className="consumer-app">
       <a className="skip-link" href="#consumer-main">
@@ -235,38 +278,63 @@ export default function ConsumerChat() {
           </button>
         </div>
         <button className="consumer-new" onClick={startChat} disabled={busy}>
-          <Icon name="plus" /> {t("New conversation", "नयाँ कुराकानी")}
+          <Icon name="plus" />
+          <span>{t("New conversation", "नयाँ कुराकानी")}</span>
           <Icon name="arrow-right" />
         </button>
-        <div className="consumer-history-label">
-          {t("YOUR CONVERSATIONS", "तपाईंका कुराकानीहरू")}
+        <div className="consumer-history-header">
+          <span className="consumer-history-label">
+            {t("Conversations", "कुराकानीहरू")}
+          </span>
+          <span className="consumer-history-count">{chats.length}</span>
         </div>
         <nav aria-label={t("Conversations", "कुराकानीहरू")}>
-          {[...chats].reverse().map((c) => (
-            <button
-              key={c.id}
-              disabled={busy}
-              title={c.title}
-              aria-current={active === c.id ? "page" : undefined}
-              onClick={() => {
-                setActive(c.id);
-                setMenu(false);
-                setError("");
-                setInput("");
-              }}
-            >
-              <Icon name="chat" />
-              <span>
-                {c.messages.length
-                  ? c.title
-                  : t("New conversation", "नयाँ कुराकानी")}
-              </span>
-            </button>
-          ))}
+          {[...chats].reverse().map((c) => {
+            const isCurrent = chat.id === c.id;
+            const label = c.messages.length
+              ? c.title
+              : t("New conversation", "नयाँ कुराकानी");
+            const canDelete = chats.length > 1 || c.messages.length > 0;
+            return (
+              <div
+                key={c.id}
+                className={`consumer-chat-row ${isCurrent ? "is-active" : ""}`}
+              >
+                <button
+                  className="consumer-chat-item"
+                  disabled={busy}
+                  title={label}
+                  aria-current={isCurrent ? "page" : undefined}
+                  onClick={() => {
+                    setActive(c.id);
+                    setMenu(false);
+                    setError("");
+                    setInput("");
+                  }}
+                >
+                  <Icon name="chat" />
+                  <span>{label}</span>
+                </button>
+                {canDelete && (
+                  <button
+                    className="consumer-chat-delete"
+                    disabled={busy}
+                    onClick={() => deleteChat(c.id)}
+                    aria-label={t("Remove conversation", "कुराकानी हटाउनुहोस्")}
+                    title={t("Remove conversation", "कुराकानी हटाउनुहोस्")}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="consumer-sidebar-bottom">
           <div className="consumer-source-note">
-            <Icon name="book" />
+            <span className="consumer-source-note-icon" aria-hidden="true">
+              <Icon name="book" />
+            </span>
             <strong>
               {t("Clarity starts with a source.", "स्पष्टताको आधार, स्रोत।")}
             </strong>
@@ -285,7 +353,7 @@ export default function ConsumerChat() {
           </p>
           <Link href="/admin" className="consumer-admin-link">
             <Icon name="shield" />
-            <span>{t("Admin sign in", "प्रशासक साइन इन")}</span>
+            <span>{t("Admin console", "प्रशासक कन्सोल")}</span>
             <Icon name="arrow-right" />
           </Link>
         </div>
@@ -307,13 +375,13 @@ export default function ConsumerChat() {
             >
               <Icon name="menu" />
             </button>
-            <span>{t("Your workspace", "तपाईंको कार्यक्षेत्र")}</span>
+            <span>{t("Public assistant", "सार्वजनिक सहायक")}</span>
             <span className="consumer-breadcrumb">/</span>
-            <strong>
-              {chat.messages.length
-                ? t("Conversation", "कुराकानी")
-                : t("New conversation", "नयाँ कुराकानी")}
-            </strong>
+            <strong title={activeTitle}>{activeTitle}</strong>
+            <span className="consumer-status-pill">
+              <span className="consumer-status-dot" aria-hidden="true" />
+              {t("Cited documents", "उद्धृत कागजात")}
+            </span>
           </div>
           <div className="consumer-topbar-actions">
             <div className="language-switch" role="group" aria-label="Language">
@@ -333,6 +401,7 @@ export default function ConsumerChat() {
             </div>
             <button
               className="consumer-help"
+              title={t("How GovAssist works", "GovAssist कसरी काम गर्छ")}
               aria-label={t("How GovAssist works", "GovAssist कसरी काम गर्छ")}
               onClick={() => helpDialog.current?.showModal()}
             >
@@ -344,11 +413,13 @@ export default function ConsumerChat() {
           {chat.messages.length === 0 ? (
             <section className="consumer-welcome">
               <div className="consumer-intro">
-                <span className="consumer-intro-line" />
-                {t(
-                  "A little guidance goes a long way.",
-                  "सही जानकारीले बाटो सहज बनाउँछ।",
-                )}
+                <Icon name="sparkles" />
+                <span>
+                  {t(
+                    "Official document guidance · Nepal",
+                    "आधिकारिक कागजात मार्गदर्शन · नेपाल",
+                  )}
+                </span>
               </div>
               <h1>
                 {t("Public services.", "सार्वजनिक सेवा।")}
@@ -357,16 +428,16 @@ export default function ConsumerChat() {
               </h1>
               <p>
                 {t(
-                  "Make sense of Nepal’s public services, one question at a time. Find helpful answers with the documents to back them up.",
-                  "नेपालका सार्वजनिक सेवाबारे एक-एक प्रश्न गर्दै बुझ्नुहोस्। मूल कागजातसहित उपयोगी जानकारी पाउनुहोस्।",
+                  "Make sense of Nepal’s public services, one question at a time. Get clear answers backed directly by official documents and page citations.",
+                  "नेपालका सार्वजनिक सेवाबारे एक-एक प्रश्न गर्दै बुझ्नुहोस्। आधिकारिक कागजात र पृष्ठ उद्धरणसहित स्पष्ट उत्तर पाउनुहोस्।",
                 )}
               </p>
               <div className="consumer-prompt-heading">
-                <span>{t("A place to start", "यहाँबाट सुरु गर्नुहोस्")}</span>
+                <span>{t("Suggested questions", "सुझाव गरिएका प्रश्नहरू")}</span>
                 <span>
                   {t(
-                    "Choose a question, then make it yours",
-                    "प्रश्न छानेर आफ्नो शब्दमा सोध्नुहोस्",
+                    "Select a prompt to start, then tailor it to your case",
+                    "प्रश्न छान्नुहोस् र आफ्नो अवस्थाअनुसार परिमार्जन गर्नुहोस्",
                   )}
                 </span>
               </div>
@@ -379,8 +450,10 @@ export default function ConsumerChat() {
                     disabled={busy}
                   >
                     <span className="prompt-card-top">
-                      <Icon name={item.icon} />
-                      <Icon name="arrow-right" />
+                      <span className="prompt-card-icon" aria-hidden="true">
+                        <Icon name={item.icon} />
+                      </span>
+                      <Icon name="arrow-right" className="prompt-card-arrow" />
                     </span>
                     <span className="prompt-card-label">{item.label}</span>
                     <span className="prompt-card-question">
@@ -390,10 +463,25 @@ export default function ConsumerChat() {
                 ))}
               </div>
               <div className="consumer-welcome-foot">
-                <Icon name="book" />
-                <span>{t("Grounded in documents", "कागजातमा आधारित")}</span>
-                <span className="consumer-dot">·</span>
-                <span>{t("English & नेपाली", "नेपाली र English")}</span>
+                <span className="consumer-trust-item">
+                  <Icon name="book" />
+                  <span>
+                    {t(
+                      "Grounded in official PDFs",
+                      "आधिकारिक PDF मा आधारित",
+                    )}
+                  </span>
+                </span>
+                <span className="consumer-trust-item">
+                  <Icon name="shield" />
+                  <span>
+                    {t("Page-level verification", "पृष्ठ तहको प्रमाण")}
+                  </span>
+                </span>
+                <span className="consumer-trust-item">
+                  <Icon name="globe" />
+                  <span>{t("English & नेपाली", "नेपाली र English")}</span>
+                </span>
               </div>
             </section>
           ) : (
@@ -409,13 +497,10 @@ export default function ConsumerChat() {
                       {m.role === "assistant" &&
                         m.sources &&
                         m.sources.length > 0 && (
-                          <span>
+                          <span className="consumer-message-mode">
                             {m.mode === "extractive"
                               ? t("Original source excerpts", "मूल स्रोतका अंश")
-                              : t(
-                                  "From your document library",
-                                  "कागजात भण्डारबाट",
-                                )}
+                              : t("Document library", "कागजात भण्डार")}
                           </span>
                         )}
                     </div>
@@ -432,8 +517,10 @@ export default function ConsumerChat() {
                     )}
                     {m.sources && m.sources.length > 0 && (
                       <div className="consumer-sources">
-                        <span>
-                          {t("Explore the sources", "स्रोत हेर्नुहोस्")}
+                        <span className="consumer-sources-heading">
+                          <Icon name="book" />
+                          {t("Cited sources", "उद्धृत स्रोतहरू")} (
+                          {m.sources.length})
                         </span>
                         {m.sources.map((source, n) => (
                           <button
@@ -460,7 +547,7 @@ export default function ConsumerChat() {
                             open={m.mode === "extractive"}
                           >
                             <summary>
-                              <Icon name="help" />
+                              <Icon name="alert" />
                               {t("About this answer", "यस उत्तरबारे")}
                             </summary>
                             <p>{m.warning}</p>
@@ -477,29 +564,31 @@ export default function ConsumerChat() {
           {busy && (
             <div className="consumer-thinking" role="status">
               <BrandMark />
-              <span className="thinking-dots">
-                <i />
-                <i />
-                <i />
-              </span>
-              <span>
-                {t(
-                  "Finding the right information…",
-                  "सम्बन्धित जानकारी खोज्दैछु…",
-                )}
-              </span>
+              <div className="consumer-thinking-pill">
+                <span className="thinking-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span>
+                  {t(
+                    "Searching official documents…",
+                    "आधिकारिक कागजात खोज्दैछु…",
+                  )}
+                </span>
+              </div>
             </div>
           )}
         </div>
         <div className="consumer-compose-area">
           {error && (
             <p className="consumer-error" role="alert">
-              <Icon name="help" />
-              {error}
+              <Icon name="alert" />
+              <span>{error}</span>
             </p>
           )}
           <form
-            className="consumer-composer"
+            className={`consumer-composer ${highlightComposer ? "is-highlighted" : ""}`}
             onSubmit={(e) => {
               e.preventDefault();
               send();
@@ -516,8 +605,8 @@ export default function ConsumerChat() {
               onChange={(e) => setInput(e.target.value)}
               maxLength={1000}
               placeholder={t(
-                "What would you like to understand?",
-                "तपाईं के बुझ्न चाहनुहुन्छ?",
+                "Ask a question about Nepal’s public services…",
+                "नेपालका सार्वजनिक सेवाबारे प्रश्न सोध्नुहोस्…",
               )}
               onKeyDown={(e) => {
                 if (
@@ -535,16 +624,16 @@ export default function ConsumerChat() {
               <span className="composer-language">
                 <Icon name="globe" />
                 {t(
-                  "Ask in English or Nepali",
+                  "Ask in English or नेपाली",
                   "नेपाली वा English मा सोध्नुहोस्",
                 )}
               </span>
               <span className="composer-key-hint">
                 {input.length >= 800
-                  ? `${input.length}/1000`
+                  ? `${input.length} / 1000`
                   : t(
-                      "Shift + Enter for a new line",
-                      "नयाँ पङ्क्तिका लागि Shift + Enter",
+                      "Enter to send · Shift + Enter for new line",
+                      "पठाउन Enter · नयाँ पङ्क्तिका लागि Shift + Enter",
                     )}
               </span>
               <button
@@ -560,8 +649,8 @@ export default function ConsumerChat() {
           </form>
           <p className="consumer-disclaimer">
             {t(
-              "A helpful starting point. Check the cited sources before making a decision.",
-              "सहयोगी जानकारीको सुरुवात। निर्णय गर्नुअघि उद्धृत स्रोतसँग रुजु गर्नुहोस्।",
+              "A helpful starting point. Always verify cited sources before making an official decision.",
+              "सहयोगी जानकारीको सुरुवात। आधिकारिक निर्णय गर्नुअघि उद्धृत स्रोतसँग रुजु गर्नुहोस्।",
             )}
           </p>
         </div>
@@ -584,25 +673,48 @@ export default function ConsumerChat() {
           </button>
         </div>
         <h2 id="consumer-guide-title">
-          {t("A good answer has a source.", "राम्रो उत्तरको आधार, स्रोत।")}
+          {t("Every answer has a source.", "हरेक उत्तरको आधार, स्रोत।")}
         </h2>
         <p>
           {t(
-            "GovAssist finds relevant passages in the available official documents to help answer your question. Open a source to read the original page and check the details.",
-            "GovAssist ले उपलब्ध आधिकारिक कागजातका सम्बन्धित अंश खोजेर उत्तर दिन सहयोग गर्छ। स्रोत खोलेर मूल पृष्ठ र विवरण रुजु गर्नुहोस्।",
+            "GovAssist searches indexed official documents to answer your questions with direct, inspectable citations.",
+            "GovAssist ले सूचीकृत आधिकारिक कागजात खोजेर प्रत्यक्ष र जाँच्न मिल्ने उद्धरणसहित उत्तर दिन्छ।",
           )}
         </p>
-        <p>
-          {t(
-            "Ask one clear question at a time. Conversations stay in this tab and clear when you refresh. Answers are informational and do not replace official decisions or legal advice.",
-            "एक पटकमा एउटा स्पष्ट प्रश्न सोध्नुहोस्। कुराकानी यस ट्याबमा रहन्छ र रिफ्रेस गर्दा हट्छ। उत्तर जानकारीका लागि हो; आधिकारिक निर्णय वा कानुनी सल्लाहको विकल्प होइन।",
-          )}
-        </p>
+        <ul className="consumer-guide-steps">
+          <li>
+            <Icon name="chat" />
+            <span>
+              {t(
+                "Ask one clear question at a time in English or Nepali.",
+                "एक पटकमा एउटा स्पष्ट प्रश्न नेपाली वा English मा सोध्नुहोस्।",
+              )}
+            </span>
+          </li>
+          <li>
+            <Icon name="book" />
+            <span>
+              {t(
+                "Select any numbered citation or source card to inspect the exact document page.",
+                "मूल कागजातको पृष्ठ हेर्न कुनै पनि नम्बर वा स्रोत कार्डमा क्लिक गर्नुहोस्।",
+              )}
+            </span>
+          </li>
+          <li>
+            <Icon name="shield" />
+            <span>
+              {t(
+                "Conversations stay private in this browser tab and clear on refresh.",
+                "कुराकानी यसै ब्राउजर ट्याबमा रहन्छ र रिफ्रेस गर्दा हट्छ।",
+              )}
+            </span>
+          </li>
+        </ul>
         <button
           className="primary-button"
           onClick={() => helpDialog.current?.close()}
         >
-          {t("Got it", "बुझेँ")}
+          <span>{t("Got it", "बुझेँ")}</span>
           <Icon name="check" />
         </button>
       </dialog>
@@ -619,7 +731,7 @@ function CopyAnswer({ text, language }: { text: string; language: Language }) {
   }, [status]);
   return (
     <button
-      className="copy-answer"
+      className={`copy-answer ${status === "copied" ? "is-copied" : ""}`}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Language } from "@/lib/services";
+import { Icon } from "./ui-icons";
 
 export type EvidenceSelection = {
   documentId: string;
@@ -49,6 +50,7 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
     );
   return data;
 }
+
 function highlight(text: string, query: string) {
   const needle = query.trim().normalize("NFC");
   if (!needle) return text;
@@ -72,16 +74,45 @@ export default function EvidenceViewer({
 }) {
   const t = (en: string, ne: string) => (language === "en" ? en : ne);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [page, setPage] = useState(selection.page);
-  const [content, setContent] = useState<PageContent | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [selectedPage, setSelectedPage] = useState<number | null>(null);
   const [mode, setMode] = useState<"text" | "pdf">("text");
   const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [retry, setRetry] = useState(0);
   const [copyStatus, setCopyStatus] = useState("");
-  const [missingPage, setMissingPage] = useState(false);
+
+  const detailKey = `${selection.documentId}:${selection.page}:${retry}`;
+  const [detailState, setDetailState] = useState<{
+    key: string;
+    detail: Detail | null;
+    error: string;
+  }>({ key: "", detail: null, error: "" });
+
+  const detail = detailState.key === detailKey ? detailState.detail : null;
+  const detailError = detailState.key === detailKey ? detailState.error : "";
+  const detailLoading = detailState.key !== detailKey;
+
+  const clampedInitialPage = detail
+    ? Math.min(Math.max(1, selection.page), Math.max(1, detail.page_count))
+    : selection.page;
+  const page = selectedPage ?? clampedInitialPage;
+  const missingPage = Boolean(
+    detail && detail.page_count > 0 && clampedInitialPage !== selection.page,
+  );
+
+  const pageKey = detail?.page_count ? `${detail.id}:${page}:${retry}` : "";
+  const [pageState, setPageState] = useState<{
+    key: string;
+    content: PageContent | null;
+    error: string;
+  }>({ key: "", content: null, error: "" });
+
+  const content =
+    pageKey && pageState.key === pageKey ? pageState.content : null;
+  const pageError = pageKey && pageState.key === pageKey ? pageState.error : "";
+  const pageLoading = Boolean(pageKey) && pageState.key !== pageKey;
+
+  const loading = detailLoading || pageLoading;
+  const error = detailError || pageError;
 
   useEffect(() => {
     const current = dialog.current;
@@ -92,51 +123,44 @@ export default function EvidenceViewer({
       document.body.style.overflow = previousOverflow;
     };
   }, []);
+
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    setDetail(null);
-    setContent(null);
     read<Detail>(`documents/${selection.documentId}`, controller.signal)
       .then((data) => {
-        setDetail(data);
-        const next = Math.min(
-          Math.max(1, selection.page),
-          Math.max(1, data.page_count),
-        );
-        setPage(next);
-        setMissingPage(next !== selection.page);
-        if (!data.page_count) setLoading(false);
+        setDetailState({ key: detailKey, detail: data, error: "" });
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
-          setError(e.message);
-          setLoading(false);
+          setDetailState({
+            key: detailKey,
+            detail: null,
+            error: (e as Error).message,
+          });
         }
       });
     return () => controller.abort();
-  }, [selection.documentId, selection.page, retry]);
+  }, [selection.documentId, detailKey]);
+
   useEffect(() => {
-    if (!detail?.page_count) return;
+    if (!detail?.page_count || !pageKey) return;
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    setContent(null);
-    setCopyStatus("");
     read<PageContent>(`documents/${detail.id}/pages/${page}`, controller.signal)
       .then((data) => {
-        setContent(data);
-        setLoading(false);
+        setPageState({ key: pageKey, content: data, error: "" });
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
-          setError(e.message);
-          setLoading(false);
+          setPageState({
+            key: pageKey,
+            content: null,
+            error: (e as Error).message,
+          });
         }
       });
     return () => controller.abort();
-  }, [detail, page]);
+  }, [detail, page, pageKey]);
+
   useEffect(() => {
     if (content && selection.chunkId && page === selection.page) {
       dialog.current
@@ -144,6 +168,12 @@ export default function EvidenceViewer({
         ?.scrollIntoView({ block: "nearest" });
     }
   }, [content, selection.chunkId, selection.page, page]);
+
+  function changePage(next: number) {
+    setSelectedPage(next);
+    setQuery("");
+    setCopyStatus("");
+  }
 
   const fileUrl = `/api/knowledge/documents/${selection.documentId}/file#page=${page}&zoom=page-width`;
   const reference = detail
@@ -154,6 +184,7 @@ export default function EvidenceViewer({
     selection.chunkId &&
     page === selection.page &&
     !content.passages.some((p) => p.id === selection.chunkId);
+
   async function copyReference() {
     try {
       await navigator.clipboard.writeText(reference);
@@ -167,6 +198,7 @@ export default function EvidenceViewer({
       );
     }
   }
+
   return (
     <dialog
       ref={dialog}
@@ -180,7 +212,7 @@ export default function EvidenceViewer({
       <div className="evidence-dialog-header">
         <div>
           <span className="eyebrow">
-            {t("VERIFY THE EVIDENCE", "प्रमाण रुजु गर्नुहोस्")}
+            {t("Verify the evidence", "प्रमाण रुजु गर्नुहोस्")}
           </span>
           <h2 id="evidence-dialog-title">
             {detail?.title ?? t("Document evidence", "कागजातको प्रमाण")}
@@ -189,10 +221,11 @@ export default function EvidenceViewer({
         </div>
         <button
           autoFocus
-          className="secondary-button"
+          className="secondary-button evidence-close-btn"
           onClick={() => dialog.current?.close()}
         >
-          {t("Close", "बन्द गर्नुहोस्")}
+          <Icon name="close" />
+          <span>{t("Close", "बन्द गर्नुहोस्")}</span>
         </button>
       </div>
       {detail && detail.page_count > 0 && (
@@ -201,19 +234,17 @@ export default function EvidenceViewer({
             <button
               className="secondary-button"
               disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
+              onClick={() => changePage(page - 1)}
             >
-              {t("Previous", "अघिल्लो")}
+              <Icon name="chevron-left" />
+              <span>{t("Previous", "अघिल्लो")}</span>
             </button>
             <label>
-              {t("PDF page", "PDF पृष्ठ")}
+              <span>{t("PDF page", "PDF पृष्ठ")}</span>
               <select
                 aria-label={t("Select PDF page", "PDF पृष्ठ छान्नुहोस्")}
                 value={page}
-                onChange={(e) => {
-                  setPage(Number(e.target.value));
-                  setQuery("");
-                }}
+                onChange={(e) => changePage(Number(e.target.value))}
               >
                 {detail.pages.map((p) => (
                   <option key={p.page} value={p.page}>
@@ -228,12 +259,13 @@ export default function EvidenceViewer({
             <button
               className="secondary-button"
               disabled={page >= detail.page_count}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => changePage(page + 1)}
             >
-              {t("Next", "अर्को")}
+              <span>{t("Next", "अर्को")}</span>
+              <Icon name="chevron-right" />
             </button>
           </div>
-          <div className="evidence-view-controls">
+          <div className="evidence-view-controls" role="group">
             <button
               aria-pressed={mode === "text"}
               onClick={() => setMode("text")}
@@ -252,11 +284,12 @@ export default function EvidenceViewer({
       <div className="evidence-dialog-body">
         {error && (
           <div className="knowledge-error" role="alert">
-            {error}
+            <span>{error}</span>
             <button
               className="text-button"
               onClick={() => setRetry((r) => r + 1)}
             >
+              <Icon name="refresh" />
               {t("Retry", "पुनः प्रयास")}
             </button>
           </div>
@@ -268,6 +301,9 @@ export default function EvidenceViewer({
         )}
         {detail && !detail.page_count && (
           <div className="empty-state">
+            <span className="empty-state-icon" aria-hidden="true">
+              <Icon name="file" />
+            </span>
             <h3>
               {t(
                 "Page evidence is not available yet.",
@@ -324,7 +360,13 @@ export default function EvidenceViewer({
           <>
             <div className="evidence-page-summary">
               <span
-                className={`document-state ${content.state === "needs_ocr" ? "state-needs_ocr" : ""}`}
+                className={`document-state ${
+                  content.state === "indexed"
+                    ? "state-ready"
+                    : content.state === "needs_ocr"
+                      ? "state-needs_ocr"
+                      : ""
+                }`}
               >
                 {content.state === "indexed"
                   ? t("Text indexed", "पाठ सूचीकृत")
@@ -332,7 +374,7 @@ export default function EvidenceViewer({
                     ? t("OCR needed", "OCR आवश्यक")
                     : t("Earlier index", "पहिलेको अनुक्रमण")}
               </span>
-              <span>
+              <span className="badge">
                 {content.passages.length}{" "}
                 {t("searchable passages", "खोज्न मिल्ने अंश")}
               </span>
@@ -378,17 +420,20 @@ export default function EvidenceViewer({
                   </div>
                 )}
                 <label className="evidence-find">
-                  {t("Find on this page", "यस पृष्ठमा खोज्नुहोस्")}
-                  <input
-                    type="search"
-                    value={query}
-                    maxLength={120}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t(
-                      "Highlight a word or phrase…",
-                      "शब्द वा वाक्यांश हाइलाइट गर्नुहोस्…",
-                    )}
-                  />
+                  <span>{t("Find on this page", "यस पृष्ठमा खोज्नुहोस्")}</span>
+                  <span className="evidence-find-input">
+                    <Icon name="search" />
+                    <input
+                      type="search"
+                      value={query}
+                      maxLength={120}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t(
+                        "Highlight a word or phrase…",
+                        "शब्द वा वाक्यांश हाइलाइट गर्नुहोस्…",
+                      )}
+                    />
+                  </span>
                 </label>
                 {content.text && content.state !== "needs_ocr" && (
                   <section className="evidence-full-text">
@@ -440,6 +485,7 @@ export default function EvidenceViewer({
                 <div>
                   <h3>{t("Reference", "सन्दर्भ")}</h3>
                   <button className="text-button" onClick={copyReference}>
+                    <Icon name={copyStatus ? "check" : "copy"} />
                     {t("Copy reference", "सन्दर्भ प्रतिलिपि")}
                   </button>
                 </div>
@@ -450,7 +496,7 @@ export default function EvidenceViewer({
                   id="source-reference"
                   readOnly
                   value={reference}
-                  rows={4}
+                  rows={3}
                 />
                 {copyStatus && <p role="status">{copyStatus}</p>}
               </section>
@@ -472,7 +518,8 @@ export default function EvidenceViewer({
             target="_blank"
             rel="noreferrer"
           >
-            {t("Official source", "आधिकारिक स्रोत")}
+            <span>{t("Official source", "आधिकारिक स्रोत")}</span>
+            <Icon name="external" />
           </a>
           <a
             className="primary-button"
@@ -480,7 +527,8 @@ export default function EvidenceViewer({
             target="_blank"
             rel="noreferrer"
           >
-            {t("Open original page", "मूल पृष्ठ खोल्नुहोस्")}
+            <span>{t("Open original page", "मूल पृष्ठ खोल्नुहोस्")}</span>
+            <Icon name="external" />
           </a>
         </div>
       )}
